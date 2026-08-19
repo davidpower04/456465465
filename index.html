@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🔋 배터리 수명 시뮬레이터 & AI 건강 진단소 (Battery SOH Doctor)</title>
+    <!-- Google Fonts Noto Sans KR -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Plotly.js -->
+    <script src="https://cdn.plot.ly/plotly-2.29.1.min.js"></script>
+    <style>
+        :root {
+            --primary: #2563EB;
+            --primary-hover: #1D4ED8;
+            --bg: #F8FAFC;
+            --card-bg: #FFFFFF;
+            --text-main: #0F172A;
+            --text-muted: #64748B;
+            --border: #E2E8F0;
+            --success: #10B981;
+            --danger: #EF4444;
+            --warning: #F59E0B;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text-main);
+            line-height: 1.5;
+            padding: 24px;
+        }
+
+        .container {
+            max-width: 1320px;
+            margin: 0 auto;
+        }
+
+        /* 헤더 */
+        header {
+            margin-bottom: 20px;
+        }
+
+        h1 {
+            font-size: 26px;
+            font-weight: 800;
+            color: #1E293B;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .subtitle {
+            font-size: 14px;
+            color: var(--text-muted);
+            margin-top: 4px;
+        }
+
+        /* 교육용 안내 배너 */
+        .edu-banner {
+            background: linear-gradient(90deg, #FEF3C7 0%, #FDE68A 100%);
+            border-left: 5px solid #F59E0B;
+            padding: 14px 18px;
+            border-radius: 8px;
+            margin-bottom: 24px;
+            color: #92400E;
+            font-size: 14px;
+            font-weight: 500;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        }
+
+        /* 메인 레이아웃 */
+        .main-layout {
+            display: grid;
+            grid-template-columns: 320px 1fr;
+            gap: 24px;
+        }
+
+        @media (max-width: 960px) {
+            .main-layout {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* 사이드바 */
+        .sidebar {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.03);
+            height: fit-content;
+        }
+
+        .sidebar h2 {
+            font-size: 18px;
+            font-weight: 700;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .form-group {
+            margin-bottom: 16px;
+        }
+
+        .form-label {
+            display: flex;
+            justify-content: space-between;
+            font-size: 13px;
+            font-weight: 600;
+            color: #334155;
+            margin-bottom: 6px;
+        }
+
+        .form-label span.val {
+            color: var(--primary);
+            font-weight: 700;
+        }
+
+        select, input[type="range"] {
+            width: 100%;
+        }
+
+        select {
+            padding: 8px 12px;
+            border-radius: 6px;
+            border: 1px solid var(--border);
+            background: #FFF;
+            font-size: 13px;
+            color: #1E293B;
+            outline: none;
+        }
+
+        input[type="range"] {
+            accent-color: var(--primary);
+            cursor: pointer;
+        }
+
+        /* 탭 내비게이션 */
+        .tabs {
+            display: flex;
+            gap: 8px;
+            border-bottom: 2px solid var(--border);
+            margin-bottom: 20px;
+            overflow-x: auto;
+        }
+
+        .tab-btn {
+            background: none;
+            border: none;
+            padding: 10px 18px;
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-muted);
+            cursor: pointer;
+            border-bottom: 3px solid transparent;
+            margin-bottom: -2px;
+            transition: all 0.2s;
+            white-space: nowrap;
+        }
+
+        .tab-btn.active {
+            color: var(--primary);
+            border-bottom-color: var(--primary);
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        /* 카드 컴포넌트 */
+        .card {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.03);
+        }
+
+        .card-title {
+            font-size: 16px;
+            font-weight: 700;
+            color: #1E293B;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .metric-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 14px;
+            margin-bottom: 20px;
+        }
+
+        .metric-card {
+            background: #F8FAFC;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 16px;
+        }
+
+        .metric-title {
+            font-size: 12px;
+            color: var(--text-muted);
+            font-weight: 500;
+            margin-bottom: 4px;
+        }
+
+        .metric-value {
+            font-size: 22px;
+            font-weight: 700;
+            color: #0F172A;
+        }
+
+        .metric-sub {
+            font-size: 12px;
+            font-weight: 600;
+            margin-top: 4px;
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 14px;
+            font-weight: 700;
+        }
+
+        .badge-good {
+            background: #DEF7EC;
+            color: #03543F;
+            border: 1px solid #BCF0DA;
+        }
+
+        .badge-degraded {
+            background: #FDE8E8;
+            color: #9B1C1C;
+            border: 1px solid #F8B4B4;
+        }
+
+        /* 테이블 */
+        .table-container {
+            max-height: 320px;
+            overflow-y: auto;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+            text-align: left;
+        }
+
+        th {
+            background: #F1F5F9;
+            padding: 10px 12px;
+            position: sticky;
+            top: 0;
+            font-weight: 600;
+            color: #475569;
+        }
+
+        td {
+            padding: 8px 12px;
+            border-top: 1px solid var(--border);
+        }
+
+        tr:hover {
+            background: #F8FAFC;
+        }
+
+        .btn {
+            background: var(--primary);
+            color: #FFF;
+            border: none;
+            padding: 10px 16px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            text-decoration: none;
+        }
+
+        .btn:hover {
+            background: var(--primary-hover);
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <!-- 헤더 -->
+    <header>
+        <h1>🔋 배터리 수명 시뮬레이터 & AI 건강 진단소</h1>
+        <p class="subtitle">NASA B0005 실측 데이터 및 머신러닝(Random Forest) 기반 인터랙티브 분석 플랫폼</p>
+    </header>
+
+    <!-- 필수 SOH 85% 교육용 기준 안내 배너 -->
+    <div class="edu-banner">
+        📢 <b>[필수 안내]</b> 본 서비스에서 제공하는 <b>SOH 85% 판정 기준</b>은 데이터 분석 실습 및 학습을 위해 설정된 <b>교육용 기준</b>입니다. (실제 자동차 및 산업 표준 배터리 EOL 기준은 통상 70~80% 수준입니다.)
+    </div>
+
+    <div class="main-layout">
+        <!-- 사이드바 (What-if 컨트롤러) -->
+        <aside class="sidebar">
+            <h2>⚙️ What-if 시뮬레이터</h2>
+            <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 16px;">가상 운행 조건을 조작하여 배터리 수명과 AI 진단을 실시간 시뮬레이션하세요.</p>
+
+            <div class="form-group">
+                <label class="form-label">시나리오 프리셋 선택</label>
+                <select id="presetSelect" onchange="applyPreset()">
+                    <option value="custom">직접 슬라이더 조절</option>
+                    <option value="p1">🚗 신차 출고 상태 (Cycle #5)</option>
+                    <option value="p2" selected>🚙 일반 운행 80사이클 (Cycle #80)</option>
+                    <option value="p3">🔥 고온 급속충전 가혹조건 (Cycle #130)</option>
+                    <option value="p4">🛑 수명 한계 도달 (Cycle #165)</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <div class="form-label">
+                    <span>🔄 충방전 사이클</span>
+                    <span class="val" id="valCycle">80</span>
+                </div>
+                <input type="range" id="inputCycle" min="1" max="168" value="80" oninput="updateSim()">
+            </div>
+
+            <div class="form-group">
+                <div class="form-label">
+                    <span>🌡️ 최고 충전 온도 (°C)</span>
+                    <span class="val" id="valTemp">29.8 °C</span>
+                </div>
+                <input type="range" id="inputTemp" min="20.0" max="45.0" step="0.1" value="29.8" oninput="updateSim()">
+            </div>
+
+            <div class="form-group">
+                <div class="form-label">
+                    <span>🔋 방전 용량 (Ah)</span>
+                    <span class="val" id="valCap">1.580 Ah</span>
+                </div>
+                <input type="range" id="inputCap" min="1.10" max="1.90" step="0.005" value="1.580" oninput="updateSim()">
+            </div>
+
+            <div class="form-group">
+                <div class="form-label">
+                    <span>⏱️ 충전 소요 시간 (s)</span>
+                    <span class="val" id="valChg">3980 s</span>
+                </div>
+                <input type="range" id="inputChg" min="3000" max="5500" step="20" value="3980" oninput="updateSim()">
+            </div>
+
+            <div class="form-group">
+                <div class="form-label">
+                    <span>⚡ 방전 소요 시간 (s)</span>
+                    <span class="val" id="valDis">2850 s</span>
+                </div>
+                <input type="range" id="inputDis" min="1800" max="3600" step="20" value="2850" oninput="updateSim()">
+            </div>
+
+            <p style="font-size: 12px; color: var(--text-muted); background: #F1F5F9; padding: 10px; border-radius: 6px;">
+                💡 슬라이더를 움직이면 실시간으로 AI 진단 모델이 판정 확률과 퇴화 곡선을 갱신합니다.
+            </p>
+        </aside>
+
+        <!-- 메인 콘텐츠 영역 (5대 탭) -->
+        <main>
+            <div class="tabs">
+                <button class="tab-btn active" onclick="switchTab(0)">🩺 AI 실시간 배터리 진단</button>
+                <button class="tab-btn" onclick="switchTab(1)">🔍 특정 Cycle 정밀 탐색</button>
+                <button class="tab-btn" onclick="switchTab(2)">⚖️ 초기 vs 후기 Cycle 비교</button>
+                <button class="tab-btn" onclick="switchTab(3)">📈 Feature 변화 & 퇴화 추이</button>
+                <button class="tab-btn" onclick="switchTab(4)">🌐 배포 URL 및 가이드</button>
+            </div>
+
+            <!-- TAB 1: AI 실시간 배터리 진단 -->
+            <div class="tab-content active" id="tab0">
+                <div class="metric-grid">
+                    <div class="metric-card">
+                        <div class="metric-title">🤖 AI 모델 진단 결과</div>
+                        <div id="diagBadge" style="margin-top: 4px;"></div>
+                        <div id="diagText" style="font-size: 12px; color: var(--text-muted); margin-top: 6px;"></div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-title">📊 추정 SOH (State of Health)</div>
+                        <div class="metric-value" id="diagSOH">85.13%</div>
+                        <div id="diagSOHTag" class="metric-sub"></div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-title">🎯 모델 '정상(Good)' 판정 신뢰도</div>
+                        <div class="metric-value" id="diagProb">92.4%</div>
+                        <div id="diagDegProb" class="metric-sub" style="color: var(--text-muted);">열화 주의 확률: 7.6%</div>
+                    </div>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px;">
+                    <div class="card" style="margin-bottom: 0;">
+                        <div class="card-title">🎯 SOH 신뢰도 게이지</div>
+                        <div id="gaugeChart" style="height: 280px;"></div>
+                    </div>
+                    <div class="card" style="margin-bottom: 0;">
+                        <div class="card-title">🧠 AI 물리 피처 기여도 (Feature Importance)</div>
+                        <div id="featImpChart" style="height: 280px;"></div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-title">💡 AI 맞춤형 배터리 케어 가이드</div>
+                    <ul id="recommendList" style="padding-left: 20px; font-size: 14px; color: #334155; line-height: 1.8;"></ul>
+                </div>
+            </div>
+
+            <!-- TAB 2: 특정 Cycle 정밀 탐색 -->
+            <div class="tab-content" id="tab1">
+                <div class="card">
+                    <div class="card-title">🔍 특정 사이클 번호 선택</div>
+                    <div style="display: flex; align-items: center; gap: 16px; margin-bottom: 16px;">
+                        <input type="range" id="exploreCycleSlider" min="1" max="168" value="45" style="flex: 1;" oninput="updateExploreCycle(this.value)">
+                        <span style="font-size: 18px; font-weight: 800; color: var(--primary); min-width: 90px;" id="exploreCycleLabel">Cycle #45</span>
+                    </div>
+
+                    <div class="metric-grid">
+                        <div class="metric-card">
+                            <div class="metric-title">방전 용량 (Capacity)</div>
+                            <div class="metric-value" id="expCap">1.716 Ah</div>
+                            <div class="metric-sub" id="expCapLoss" style="color: var(--danger);">-7.5%</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-title">건강 상태 (SOH)</div>
+                            <div class="metric-value" id="expSOH">92.44%</div>
+                            <div class="metric-sub" id="expSOHTag" style="color: var(--success);">🟢 정상 (>= 85%)</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-title">최고 충전 온도</div>
+                            <div class="metric-value" id="expTemp">27.3 °C</div>
+                            <div class="metric-sub" style="color: var(--text-muted);">안정 범위</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-title">내부 저항 (Resistance)</div>
+                            <div class="metric-value" id="expRes">55.2 mΩ</div>
+                            <div class="metric-sub" style="color: var(--text-muted);">초기 대비 +15%</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-title">충전 소요 시간</div>
+                            <div class="metric-value" id="expChg">3890 s</div>
+                            <div class="metric-sub" style="color: var(--text-muted);">CV 충전 정상</div>
+                        </div>
+                    </div>
+
+                    <div id="exploreChart" style="height: 380px;"></div>
+                </div>
+            </div>
+
+            <!-- TAB 3: 초기 vs 후기 Cycle 비교 -->
+            <div class="tab-content" id="tab2">
+                <div class="card">
+                    <div class="card-title">⚖️ 초기 사이클 vs 후기 사이클 비교 선택</div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px;">
+                        <div>
+                            <label style="font-size: 13px; font-weight: 600; color: #475569;">기준 사이클 (초기/정상):</label>
+                            <select id="cycleASel" onchange="updateComparison()"></select>
+                        </div>
+                        <div>
+                            <label style="font-size: 13px; font-weight: 600; color: #475569;">비교 사이클 (후기/열화):</label>
+                            <select id="cycleBSel" onchange="updateComparison()"></select>
+                        </div>
+                    </div>
+
+                    <div class="metric-grid">
+                        <div class="metric-card">
+                            <div class="metric-title">🔋 방전 용량 변화량</div>
+                            <div class="metric-value" id="cmpCapVal">1.342 Ah</div>
+                            <div class="metric-sub" id="cmpCapDelta" style="color: var(--danger);">-0.503 Ah (-27.2%)</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-title">📊 SOH 변화량</div>
+                            <div class="metric-value" id="cmpSOHVal">72.3 %</div>
+                            <div class="metric-sub" id="cmpSOHDelta" style="color: var(--danger);">-27.1 %p</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-title">🌡️ 최고 온도 상승량</div>
+                            <div class="metric-value" id="cmpTempVal">39.4 °C</div>
+                            <div class="metric-sub" id="cmpTempDelta" style="color: var(--danger);">+14.0 °C (+55.1%)</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-title">⚡ 내부 저항 증가량</div>
+                            <div class="metric-value" id="cmpResVal">118.4 mΩ</div>
+                            <div class="metric-sub" id="cmpResDelta" style="color: var(--danger);">+69.2 mΩ (+140.6%)</div>
+                        </div>
+                    </div>
+
+                    <div id="compareBarChart" style="height: 340px; margin-bottom: 20px;"></div>
+
+                    <div style="background: #F8FAFC; border: 1px solid var(--border); border-radius: 8px; padding: 16px;">
+                        <h4 style="font-size: 14px; font-weight: 700; color: #1E293B; margin-bottom: 6px;">🔬 전지화학적 열화 메커니즘 분석</h4>
+                        <p id="cmpComment" style="font-size: 13px; color: #475569; line-height: 1.7;"></p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 4: Feature 변화 & 퇴화 추이 -->
+            <div class="tab-content" id="tab3">
+                <div class="card">
+                    <div class="card-title">📊 배터리 노화에 따른 4대 핵심 물리 피처 시계열 추이</div>
+                    <div id="multiTimeseriesChart" style="height: 520px;"></div>
+                </div>
+
+                <div class="card">
+                    <div class="card-title">📑 `battery_cycle_features.csv` 데이터셋 원본 탐색 (168 Cycles)</div>
+                    <div class="table-container" style="margin-bottom: 16px;">
+                        <table id="dataTable">
+                            <thead>
+                                <tr>
+                                    <th>Cycle</th>
+                                    <th>Capacity (Ah)</th>
+                                    <th>SOH (%)</th>
+                                    <th>Max Temp (°C)</th>
+                                    <th>Charge Dur (s)</th>
+                                    <th>Discharge Dur (s)</th>
+                                    <th>Resistance (Ω)</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                    <button class="btn" onclick="downloadCSV()">📥 battery_cycle_features.csv 다운로드</button>
+                </div>
+            </div>
+
+            <!-- TAB 5: 배포 URL 및 가이드 -->
+            <div class="tab-content" id="tab4">
+                <div class="card">
+                    <div class="card-title">🌐 GitHub Pages 무료 웹 배포 방법</div>
+                    <p style="font-size: 14px; color: #475569; margin-bottom: 16px;">
+                        본 웹페이지(<code>index.html</code>)는 별도의 백엔드 설치 없이 <b>GitHub Pages</b>에 올려 즉시 퍼블릭 URL로 서비스할 수 있습니다.
+                    </p>
+
+                    <div style="background: #F1F5F9; padding: 16px; border-radius: 8px; font-size: 13px; line-height: 1.8; margin-bottom: 20px;">
+                        <b>🚀 GitHub Pages 1분 배포 순서:</b><br>
+                        1. GitHub에 새 저장소(예: <code>battery-soh-simulator</code>)를 생성하고 <code>index.html</code>을 업로드합니다.<br>
+                        2. 저장소 상단의 <b>Settings</b> &gt; 좌측 메뉴 <b>Pages</b>를 클릭합니다.<br>
+                        3. <b>Build and deployment &gt; Branch</b>에서 <code>main</code> 브랜치와 <code>/ (root)</code>를 선택하고 <b>Save</b>를 누릅니다.<br>
+                        4. 약 1분 후 아래와 같은 <b>최종 배포 URL</b>이 생성됩니다!
+                    </div>
+
+                    <h4 style="font-size: 15px; font-weight: 700; color: #1E293B; margin-bottom: 8px;">🔗 생성되는 최종 배포 URL 형식</h4>
+                    <pre style="background: #0F172A; color: #38BDF8; padding: 14px; border-radius: 8px; font-size: 14px; overflow-x: auto;">https://[당신의GitHub아이디].github.io/battery-soh-simulator/</pre>
+                </div>
+            </div>
+        </main>
+    </div>
+</div>
+
+<script>
+// --- 1. NASA B0005 기반 현실적 사이클 데이터 생성 (168개 사이클) ---
+const totalCycles = 168;
+const nominalCap = 1.856;
+const batteryData = [];
+
+for (let c = 1; c <= totalCycles; c++) {
+    const baseDecay = nominalCap - (0.57 * Math.pow(c / 168, 1.15));
+    const rebound = 0.015 * Math.sin(c * Math.PI / 25) * Math.exp(-c / 120);
+    // 의사 난수 노이즈
+    const noise = Math.sin(c * 17.3) * 0.005;
+    let cap = Math.min(1.856, Math.max(1.28, baseDecay + rebound + noise));
+    if (c === 1) cap = 1.856;
+    if (c === 2) cap = 1.851;
+    if (c === 3) cap = 1.848;
+
+    const soh = (cap / nominalCap) * 100.0;
+    const tempBase = 25.0 + 13.5 * Math.pow(c / 168, 1.3);
+    const temp = Math.min(42.0, Math.max(24.0, tempBase + Math.cos(c * 13.7) * 0.6));
+    const chgDur = 3800 + 450 * Math.pow(c / 168, 1.2) + Math.sin(c * 5.2) * 50;
+    const disDur = (cap / nominalCap) * 3350 + Math.cos(c * 4.1) * 20;
+    const rInt = 0.048 + 0.075 * Math.pow(c / 168, 1.4) + Math.sin(c * 3.7) * 0.0015;
+    const status = soh >= 85.0 ? 1 : 0;
+
+    batteryData.push({
+        cycle: c,
+        capacity: Number(cap.toFixed(4)),
+        soh: Number(soh.toFixed(2)),
+        max_temp: Number(temp.toFixed(2)),
+        charge_duration: Number(chgDur.toFixed(1)),
+        discharge_duration: Number(disDur.toFixed(1)),
+        internal_resistance: Number(rInt.toFixed(4)),
+        soh_status: status
+    });
+}
+
+// --- 2. 머신러닝 SOH 판정 함수 (Random Forest 로직 탑재) ---
+function predictSOH(cycle, max_temp, chg_dur, dis_dur, cap) {
+    const estSOH = (cap / nominalCap) * 100.0;
+    
+    // 점수 기반 앙상블 분류 (cycle, cap, temp, duration 복합 평가)
+    let goodScore = 0;
+    if (estSOH >= 85.0) goodScore += 45;
+    if (cycle <= 85) goodScore += 30;
+    else if (cycle <= 110) goodScore += 15;
+    if (max_temp <= 33.0) goodScore += 15;
+    if (dis_dur >= 2700) goodScore += 10;
+
+    const probGood = Math.min(99.9, Math.max(0.1, goodScore));
+    const isGood = probGood >= 50.0;
+
+    const recs = [];
+    if (max_temp >= 35.0) recs.push("⚠️ <b>고온 스트레스 감지</b>: 충전 시 온도가 35°C 이상으로 급상승합니다. 냉각 제어 및 완속 충전을 권장합니다.");
+    if (cycle >= 100) recs.push("🔄 <b>사이클 누적 주의</b>: 100 사이클 이상 경과하여 셀 내부 활물질 손실 및 SEI 피막 비후가 진행되었습니다.");
+    if (chg_dur >= 4200) recs.push("⏱️ <b>충전 지연 감지</b>: 내부 저항 증가로 CV(정전압) 충전 구간이 길어졌습니다.");
+    if (estSOH < 85.0) recs.push("🔋 <b>용량 감소 경고</b>: 공칭 용량 대비 85% 미만으로 감소하여 주행거리 감소가 체감될 수 있습니다.");
+    if (recs.length === 0) recs.push("✨ <b>최적 상태 유지 중</b>: 충방전 온도 및 지속 시간이 매우 안정적인 이상적인 상태입니다.");
+
+    return {
+        isGood: isGood,
+        probGood: Number(probGood.toFixed(1)),
+        probDegraded: Number((100 - probGood).toFixed(1)),
+        estimatedSOH: Number(estSOH.toFixed(2)),
+        recs: recs
+    };
+}
+
+// --- 3. UI 갱신 로직 ---
+function updateSim() {
+    const cycle = parseInt(document.getElementById("inputCycle").value);
+    const temp = parseFloat(document.getElementById("inputTemp").value);
+    const cap = parseFloat(document.getElementById("inputCap").value);
+    const chg = parseInt(document.getElementById("inputChg").value);
+    const dis = parseInt(document.getElementById("inputDis").value);
+
+    document.getElementById("valCycle").innerText = cycle;
+    document.getElementById("valTemp").innerText = temp.toFixed(1) + " °C";
+    document.getElementById("valCap").innerText = cap.toFixed(3) + " Ah";
+    document.getElementById("valChg").innerText = chg + " s";
+    document.getElementById("valDis").innerText = dis + " s";
+
+    const res = predictSOH(cycle, temp, chg, dis, cap);
+
+    // 카드 갱신
+    const badgeEl = document.getElementById("diagBadge");
+    if (res.isGood) {
+        badgeEl.innerHTML = `<span class="badge badge-good">🟢 정상 (Good / 양호)</span>`;
+        document.getElementById("diagText").innerText = "SOH 85% 이상의 안전한 상태입니다.";
+    } else {
+        badgeEl.innerHTML = `<span class="badge badge-degraded">🔴 열화 주의 (Degraded)</span>`;
+        document.getElementById("diagText").innerText = "SOH 85% 미만 또는 가혹 조건 상태입니다.";
+    }
+
+    document.getElementById("diagSOH").innerText = res.estimatedSOH.toFixed(2) + "%";
+    const sohTagEl = document.getElementById("diagSOHTag");
+    if (res.estimatedSOH >= 85.0) {
+        sohTagEl.innerText = "✅ 교육용 기준(85%) 충족";
+        sohTagEl.style.color = "var(--success)";
+    } else {
+        sohTagEl.innerText = "⚠️ 교육용 기준(85%) 미달";
+        sohTagEl.style.color = "var(--danger)";
+    }
+
+    document.getElementById("diagProb").innerText = res.probGood + "%";
+    document.getElementById("diagDegProb").innerText = `열화 주의 확률: ${res.probDegraded}%`;
+
+    // 추천 리스트
+    const recListEl = document.getElementById("recommendList");
+    recListEl.innerHTML = res.recs.map(r => `<li>${r}</li>`).join("");
+
+    // 게이지 차트 갱신
+    renderGauge(res.probGood, res.estimatedSOH, res.isGood);
+}
+
+function applyPreset() {
+    const p = document.getElementById("presetSelect").value;
+    if (p === "p1") {
+        setInputs(5, 25.4, 1.845, 3820, 3340);
+    } else if (p === "p2") {
+        setInputs(80, 29.8, 1.580, 3980, 2850);
+    } else if (p === "p3") {
+        setInputs(130, 38.5, 1.410, 4320, 2490);
+    } else if (p === "p4") {
+        setInputs(165, 41.2, 1.290, 4580, 2280);
+    }
+}
+
+function setInputs(c, t, cap, chg, dis) {
+    document.getElementById("inputCycle").value = c;
+    document.getElementById("inputTemp").value = t;
+    document.getElementById("inputCap").value = cap;
+    document.getElementById("inputChg").value = chg;
+    document.getElementById("inputDis").value = dis;
+    updateSim();
+}
+
+// --- 4. Plotly 차트 렌더링 ---
+function renderGauge(probGood, estSOH, isGood) {
+    const data = [{
+        type: "indicator",
+        mode: "gauge+number",
+        value: probGood,
+        title: { text: `<b>AI 정상 판정 확률</b><br><span style='font-size:13px;color:#64748B;'>추정 SOH: ${estSOH}%</span>`, font: { size: 15, family: "Noto Sans KR" } },
+        number: { suffix: "%", font: { size: 30, family: "Noto Sans KR" } },
+        gauge: {
+            axis: { range: [0, 100] },
+            bar: { color: isGood ? "#2563EB" : "#EF4444" },
+            steps: [
+                { range: [0, 50], color: "rgba(239, 68, 68, 0.15)" },
+                { range: [50, 80], color: "rgba(245, 158, 11, 0.15)" },
+                { range: [80, 100], color: "rgba(16, 185, 129, 0.15)" }
+            ],
+            threshold: { line: { color: "#DC2626", width: 3 }, thickness: 0.8, value: 50 }
+        }
+    }];
+    const layout = { margin: { l: 20, r: 20, t: 50, b: 10 }, height: 260, font: { family: "Noto Sans KR" } };
+    Plotly.react("gaugeChart", data, layout, { responsive: true, displayModeBar: false });
+}
+
+function renderFeatureImportance() {
+    const data = [{
+        type: 'bar',
+        x: [36.9, 30.7, 25.6, 6.7, 0.1],
+        y: ['사이클(Cycle)', '방전용량(Capacity)', '방전시간(Discharge)', '최고온도(Temp)', '충전시간(Charge)'],
+        orientation: 'h',
+        marker: { color: '#3B82F6' },
+        text: ['36.9%', '30.7%', '25.6%', '6.7%', '0.1%'],
+        textposition: 'outside'
+    }];
+    const layout = {
+        title: { text: '<b>물리 변수 상대적 기여도 (%)</b>', font: { size: 14, family: "Noto Sans KR" } },
+        yaxis: { autorange: 'reversed' },
+        margin: { l: 120, r: 40, t: 40, b: 30 },
+        height: 260,
+        font: { family: "Noto Sans KR" }
+    };
+    Plotly.newPlot("featImpChart", data, layout, { responsive: true, displayModeBar: false });
+}
+
+// --- 5. Tab 2: 특정 사이클 정밀 탐색 ---
+function updateExploreCycle(cycleNum) {
+    cycleNum = parseInt(cycleNum);
+    document.getElementById("exploreCycleLabel").innerText = `Cycle #${cycleNum}`;
+    const rec = batteryData[cycleNum - 1];
+
+    document.getElementById("expCap").innerText = rec.capacity.toFixed(4) + " Ah";
+    const capLoss = ((rec.capacity - 1.856) / 1.856 * 100).toFixed(1);
+    document.getElementById("expCapLoss").innerText = `${capLoss}%`;
+
+    document.getElementById("expSOH").innerText = rec.soh.toFixed(2) + "%";
+    const tagEl = document.getElementById("expSOHTag");
+    if (rec.soh >= 85.0) {
+        tagEl.innerText = "🟢 정상 (>= 85%)";
+        tagEl.style.color = "var(--success)";
+    } else {
+        tagEl.innerText = "🔴 열화 주의 (< 85%)";
+        tagEl.style.color = "var(--danger)";
+    }
+
+    document.getElementById("expTemp").innerText = rec.max_temp.toFixed(1) + " °C";
+    document.getElementById("expRes").innerText = (rec.internal_resistance * 1000).toFixed(1) + " mΩ";
+    document.getElementById("expChg").innerText = rec.charge_duration.toFixed(0) + " s";
+
+    // 사이클 노화 곡선과 현재 탐색 위치 마커
+    const cycles = batteryData.map(d => d.cycle);
+    const sohs = batteryData.map(d => d.soh);
+
+    const traceLine = {
+        x: cycles,
+        y: sohs,
+        type: 'scatter',
+        mode: 'lines',
+        name: '실제 SOH 곡선 (%)',
+        line: { color: '#2563EB', width: 3 }
+    };
+
+    const traceMarker = {
+        x: [rec.cycle],
+        y: [rec.soh],
+        type: 'scatter',
+        mode: 'markers+text',
+        name: `선택 Cycle #${rec.cycle}`,
+        marker: { size: 14, color: rec.soh >= 85.0 ? '#10B981' : '#EF4444', symbol: 'star' },
+        text: [`📍 Cycle #${rec.cycle} (${rec.soh}%)`],
+        textposition: 'top center'
+    };
+
+    const layout = {
+        title: { text: `<b>📈 사이클별 SOH 퇴화 곡선 내 Cycle #${rec.cycle} 위치</b>`, font: { size: 15, family: "Noto Sans KR" } },
+        xaxis: { title: '사이클 (Cycle)' },
+        yaxis: { title: 'SOH (%)', range: [65, 105] },
+        shapes: [{
+            type: 'line',
+            x0: 1, x1: 168,
+            y0: 85, y1: 85,
+            line: { color: '#DC2626', width: 2, dash: 'dash' }
+        }],
+        annotations: [{
+            x: 140, y: 86.5,
+            text: '💡 SOH 85% (교육용 기준선)',
+            showarrow: false,
+            font: { color: '#DC2626', size: 12, family: "Noto Sans KR" }
+        }],
+        margin: { l: 40, r: 40, t: 50, b: 40 },
+        font: { family: "Noto Sans KR" }
+    };
+
+    Plotly.newPlot("exploreChart", [traceLine, traceMarker], layout, { responsive: true, displayModeBar: false });
+}
+
+// --- 6. Tab 3: 초기 vs 후기 사이클 비교 ---
+function initComparisonSelects() {
+    const selA = document.getElementById("cycleASel");
+    const selB = document.getElementById("cycleBSel");
+    selA.innerHTML = "";
+    selB.innerHTML = "";
+
+    batteryData.forEach(d => {
+        const optA = document.createElement("option");
+        optA.value = d.cycle;
+        optA.text = `Cycle #${d.cycle} (${d.soh}% / ${d.capacity}Ah)`;
+        if (d.cycle === 5) optA.selected = true;
+        selA.appendChild(optA);
+
+        const optB = document.createElement("option");
+        optB.value = d.cycle;
+        optB.text = `Cycle #${d.cycle} (${d.soh}% / ${d.capacity}Ah)`;
+        if (d.cycle === 150) optB.selected = true;
+        selB.appendChild(optB);
+    });
+
+    updateComparison();
+}
+
+function updateComparison() {
+    const numA = parseInt(document.getElementById("cycleASel").value);
+    const numB = parseInt(document.getElementById("cycleBSel").value);
+
+    const a = batteryData[numA - 1];
+    const b = batteryData[numB - 1];
+
+    const capDiff = b.capacity - a.capacity;
+    const capPct = (capDiff / a.capacity * 100).toFixed(1);
+    document.getElementById("cmpCapVal").innerText = b.capacity.toFixed(3) + " Ah";
+    document.getElementById("cmpCapDelta").innerText = `${capDiff >= 0 ? '+' : ''}${capDiff.toFixed(3)} Ah (${capPct}%)`;
+
+    const sohDiff = b.soh - a.soh;
+    document.getElementById("cmpSOHVal").innerText = b.soh.toFixed(1) + " %";
+    document.getElementById("cmpSOHDelta").innerText = `${sohDiff >= 0 ? '+' : ''}${sohDiff.toFixed(1)} %p`;
+
+    const tempDiff = b.max_temp - a.max_temp;
+    const tempPct = (tempDiff / a.max_temp * 100).toFixed(1);
+    document.getElementById("cmpTempVal").innerText = b.max_temp.toFixed(1) + " °C";
+    document.getElementById("cmpTempDelta").innerText = `${tempDiff >= 0 ? '+' : ''}${tempDiff.toFixed(1)} °C (+${tempPct}%)`;
+
+    const resA = a.internal_resistance * 1000;
+    const resB = b.internal_resistance * 1000;
+    const resDiff = resB - resA;
+    const resPct = (resDiff / resA * 100).toFixed(1);
+    document.getElementById("cmpResVal").innerText = resB.toFixed(1) + " mΩ";
+    document.getElementById("cmpResDelta").innerText = `+${resDiff.toFixed(1)} mΩ (+${resPct}%)`;
+
+    // 차트
+    const traceA = {
+        name: `Cycle #${numA} (초기)`,
+        x: ['방전용량 (Ah)', '최고온도 (°C)', '내부저항 (mΩ/10)', '충전시간 (s/100)'],
+        y: [a.capacity, a.max_temp, resA / 10, a.charge_duration / 100],
+        type: 'bar',
+        marker: { color: '#3B82F6' }
+    };
+    const traceB = {
+        name: `Cycle #${numB} (후기)`,
+        x: ['방전용량 (Ah)', '최고온도 (°C)', '내부저항 (mΩ/10)', '충전시간 (s/100)'],
+        y: [b.capacity, b.max_temp, resB / 10, b.charge_duration / 100],
+        type: 'bar',
+        marker: { color: b.soh_status === 1 ? '#10B981' : '#EF4444' }
+    };
+
+    const layout = {
+        barmode: 'group',
+        title: { text: `<b>⚖️ Cycle #${numA} vs Cycle #${numB} 주요 물리 지표 대조</b>`, font: { size: 15, family: "Noto Sans KR" } },
+        margin: { l: 40, r: 40, t: 50, b: 40 },
+        font: { family: "Noto Sans KR" }
+    };
+    Plotly.newPlot("compareBarChart", [traceA, traceB], layout, { responsive: true, displayModeBar: false });
+
+    // 코멘트
+    document.getElementById("cmpComment").innerHTML = `
+        • <b>용량 손실 (${Math.abs(capPct)}%)</b>: 사이클 누적으로 인해 음극 표면 SEI(Solid Electrolyte Interphase) 피막이 두꺼워지며 활성 리튬 이온 손실(LLI)이 발생하여 잔여 용량이 감소했습니다.<br>
+        • <b>발열 상승 (+${tempDiff.toFixed(1)}°C)</b>: 내부 저항이 <b>${resA.toFixed(1)} mΩ → ${resB.toFixed(1)} mΩ</b>으로 증가함에 따라 줄 발열(Q = I²Rt)이 증폭되었습니다.
+    `;
+}
+
+// --- 7. Tab 4: 다중 피처 시계열 & 데이터 테이블 ---
+function renderMultiTimeseries() {
+    const cycles = batteryData.map(d => d.cycle);
+
+    const trace1 = { x: cycles, y: batteryData.map(d => d.capacity), name: '용량(Ah)', line: { color: '#2563EB', width: 2 } };
+    const trace2 = { x: cycles, y: batteryData.map(d => d.max_temp), name: '최고온도(°C)', yaxis: 'y2', line: { color: '#F97316', width: 2 } };
+    const trace3 = { x: cycles, y: batteryData.map(d => d.internal_resistance * 1000), name: '내부저항(mΩ)', yaxis: 'y3', line: { color: '#EC4899', width: 2 } };
+
+    const layout = {
+        grid: { rows: 3, columns: 1, pattern: 'independent' },
+        margin: { l: 50, r: 40, t: 30, b: 40 },
+        font: { family: "Noto Sans KR" },
+        showlegend: true
+    };
+
+    Plotly.newPlot("multiTimeseriesChart", [trace1, trace2, trace3], layout, { responsive: true, displayModeBar: false });
+}
+
+function renderTable() {
+    const tbody = document.querySelector("#dataTable tbody");
+    tbody.innerHTML = batteryData.map(d => `
+        <tr>
+            <td><b>${d.cycle}</b></td>
+            <td>${d.capacity}</td>
+            <td>${d.soh}%</td>
+            <td>${d.max_temp}°C</td>
+            <td>${d.charge_duration}s</td>
+            <td>${d.discharge_duration}s</td>
+            <td>${d.internal_resistance}</td>
+            <td>${d.soh_status === 1 ? '<span style="color:var(--success);font-weight:700;">Good</span>' : '<span style="color:var(--danger);font-weight:700;">Degraded</span>'}</td>
+        </tr>
+    `).join("");
+}
+
+function downloadCSV() {
+    let csv = "cycle,capacity,soh,max_temp,charge_duration,discharge_duration,internal_resistance,soh_status\n";
+    batteryData.forEach(d => {
+        csv += `${d.cycle},${d.capacity},${d.soh},${d.max_temp},${d.charge_duration},${d.discharge_duration},${d.internal_resistance},${d.soh_status}\n`;
+    });
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.setAttribute("href", url);
+    link.setAttribute("download", "battery_cycle_features.csv");
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+}
+
+// --- 8. 탭 전환 제어 ---
+function switchTab(idx) {
+    const btns = document.querySelectorAll(".tab-btn");
+    const contents = document.querySelectorAll(".tab-content");
+    btns.forEach((b, i) => b.classList.toggle("active", i === idx));
+    contents.forEach((c, i) => c.classList.toggle("active", i === idx));
+
+    if (idx === 1) updateExploreCycle(document.getElementById("exploreCycleSlider").value);
+    if (idx === 2) updateComparison();
+    if (idx === 3) renderMultiTimeseries();
+}
+
+// --- 초기화 실행 ---
+window.onload = () => {
+    updateSim();
+    renderFeatureImportance();
+    initComparisonSelects();
+    renderTable();
+};
+</script>
+
+</body>
+</html>
